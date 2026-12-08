@@ -37,6 +37,7 @@ understand why the pack is structured the way it is.
 General pack docs:
 
 - [docs/README.md](docs/README.md): index of pack-wide guides
+- [docs/compatibility.md](docs/compatibility.md): supported Linkar versions and the exact runtime/pack qualification matrix
 - [docs/software_versions.md](docs/software_versions.md): how template specs become generated `software_versions.json`
 - [docs/summary.md](docs/summary.md): how long/short analysis summary outputs are built
 - [docs/export.md](docs/export.md): export mapping behavior and `export_job_spec.json`
@@ -61,6 +62,11 @@ Make sure `linkar` and `pixi` are available on `PATH`:
 linkar --version
 pixi --version
 ```
+
+This pack supports Linkar **0.9.x and 0.10.x** and machine protocol
+`linkar-machine/1`. CI runs the complete pack suite against the exact runtime
+commits listed in the [compatibility guide](docs/compatibility.md). Linkar 0.10
+checks the declaration before updating a pack; older runtimes do not enforce it.
 
 For most users, register the published GitHub pack as a global Linkar pack:
 

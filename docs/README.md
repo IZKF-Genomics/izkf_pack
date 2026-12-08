@@ -13,6 +13,8 @@ maintenance notes that apply across multiple templates.
 
 ## Current docs
 
+- [compatibility.md](compatibility.md): supported Linkar versions, pinned CI
+  runtime pairs, qualification procedure and scientific acceptance boundaries.
 - [software_versions.md](software_versions.md): how template-level
   `software_versions_spec.yaml` files relate to generated
   `results/software_versions.json` outputs.
