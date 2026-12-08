@@ -3,10 +3,13 @@
 This Linkar template clones a pinned upstream `demultiplexing_prefect` checkout at execution time
 instead of vendoring a snapshot into the pack.
 
+Version **0.4.0** adds an opt-in frozen machine execution contract. Existing manual
+render/run workflows remain available.
+
 ## Upstream source
 
 - repo: `https://github.com/MoSafi2/demultiplexing_prefect`
-- pinned commit: `72c1550bc7c2941dbb9993ee60e4ff9a18bd36d4`
+- pinned commit: `4d0c98aa2c4ebe5b3a4aafcee48760d70ee991ca`
 
 Each rendered or executed run clones the upstream repository into the run directory, checks out the
 pinned commit above, and launches the pipeline from that staged checkout.
@@ -29,6 +32,8 @@ Exposed parameters:
 - `kraken_db`
 - `bracken_db`
 - `fastq_screen_conf`
+- `upstream_dir` (required pre-provisioned checkout in machine mode)
+- `allow_empty_fastq` (explicit zero-read policy, default `false`)
 
 Pack defaults:
 
@@ -56,8 +61,8 @@ The template keeps the execution logic in a standalone [run.sh](run.sh):
 
 ```bash
 git clone --depth 1 https://github.com/MoSafi2/demultiplexing_prefect ./demultiplexing_prefect
-git -C ./demultiplexing_prefect fetch --depth 1 origin 72c1550bc7c2941dbb9993ee60e4ff9a18bd36d4
-git -C ./demultiplexing_prefect checkout 72c1550bc7c2941dbb9993ee60e4ff9a18bd36d4
+git -C ./demultiplexing_prefect fetch --depth 1 origin 4d0c98aa2c4ebe5b3a4aafcee48760d70ee991ca
+git -C ./demultiplexing_prefect checkout 4d0c98aa2c4ebe5b3a4aafcee48760d70ee991ca
 cd ./demultiplexing_prefect
 pixi run demux-pipeline --platform ... --input-dir ...
 ```
@@ -178,3 +183,79 @@ Through Linkar:
 cd /path/to/linkar
 pixi run linkar test demultiplex --pack /path/to/izkf_pack
 ```
+
+
+## SeqWatch machine execution
+
+Machine mode is selected only when Linkar supplies `LINKAR_EXECUTION_ID`. Use the
+versioned machine interface in Linkar 0.9.0 or later, not a remote HTTP run call.
+SeqWatch owns job admission, supervision, resources, retries and recovery.
+
+The fixed request supplies `bcl_dir`, `platform`, `samplesheet`,
+`use_api_samplesheet=false`, explicit positive `threads`, `qc_tool`,
+`contamination_tool`, and `upstream_dir`. Linkar supplies the frozen manifest
+checksum through `LINKAR_SAMPLESHEET_SHA256`, and a separate template-event file
+through `LINKAR_EVENT_FILE`. No samplesheet API lookup occurs in this mode.
+
+Provision `upstream_dir` at the pinned upstream commit above with a clean Git
+worktree, its retained `pixi.lock`, and an installed compatible Pixi environment.
+Machine execution uses `pixi run --locked --no-install --offline demux-pipeline`:
+there is no clone/fetch, dependency installation or online resolution during the
+job. The checkout must be outside the result root. Runtime paths and credentials
+remain under the execution service account's approved roots and permissions.
+
+The automation profile requires recognizable biological read metadata in
+Illumina `RunInfo.xml` or AVITI `RunParameters.json`. XML DTDs and metadata over
+the documented size limits are rejected. Illumina `OverrideCycles` that omits an
+entire biological read is blocked before launch and needs a separately qualified
+profile. Index orientation, UMI interpretation and other scientific settings are
+not re-derived by this wrapper: SeqWatch freezes the reviewed manifest.
+
+A persistent launch marker and nonblocking workspace lock reject duplicate
+execution. A previous marker, even without a terminal result, requires supervisor
+reconciliation rather than a new launch. Each attempt therefore needs its own
+workspace; do not delete the marker to retry. New attempts use a new workspace.
+
+The wrapper emits versioned JSONL events with `execution_id`, `sequence`, `stage`,
+`event`, and `timestamp`. Its truthful stages are `preflight`, `pipeline`,
+`validating_outputs`, and `collecting_outputs`. The upstream pipeline combines
+conversion, QC, contamination and MultiQC inside the `pipeline` stage; no invented
+percentage or inferred phase timing is emitted. Native upstream events remain
+available in `results/.pipeline/` for separately qualified consumers.
+
+`results/demultiplex_result.json` records independent `processing`,
+`output_validation`, `metadata_registration`, and `cleanup` outcomes. Validation
+requires a parseable matching output contract and pipeline summary, the frozen
+input/resource/profile context, expected manifest samples and Project labels,
+consistent single/paired FASTQ assignments without path escapes or reused files,
+and the requested per-sample QC/contamination reports. Required run-level MultiQC
+must exist. Declared outputs are relative to the result directory; version 0.4.0
+corrects earlier double-`results/` declarations without moving output files.
+
+FASTQ validation checks a bounded first record, not full-file gzip integrity,
+read counts or QC acceptance. Empty existing FASTQs fail by default; explicitly
+set `allow_empty_fastq=true` only for an accepted zero-read edge case. Missing
+manifest samples or missing files always require review: absence is not evidence
+of zero reads. Samplesheet aliases are matched exactly, with no automatic sample
+renaming or inferred SeqWatch Project UUIDs. Unsupported naming/read recipes must
+be qualified before enabling this profile.
+
+Machine mode never calls nested `linkar collect` or `linkar clean`: Linkar owns
+its terminal execution state, and cleanup is deferred to supervised maintenance.
+Diagnostics, native reports and frozen inputs remain available after failures.
+Project metadata retains the parent `execution_id`. Hard kills may leave a launch
+marker without a terminal result; only the supervising service can reconcile that
+state. In manual mode, cleanup failure is a warning in
+`results/cleanup_warning.json` and does not change successful processing to a
+converter failure.
+
+## Reliability regression tests
+
+`python3 templates/demultiplex/test.py` runs the existing manual/manifest tests
+and the synthetic machine suite in `test_execution.py`. No real instrument data,
+converter, network or production identity is used. It exercises frozen-input and
+checkout refusal, one-launch replay fencing, pipeline nonzero exit, malformed or
+missing outputs, incorrect sample/Project attribution, pairing requirements,
+empty-file policy, XML/override preflight and manual cleanup warnings. Real
+converter equivalence and host supervisor/reboot qualification remain separate
+acceptance before production automation.

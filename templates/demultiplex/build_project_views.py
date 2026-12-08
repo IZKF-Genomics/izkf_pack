@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import argparse
 import shutil
+import os
+import tempfile
 from pathlib import Path
 
 
@@ -88,7 +90,7 @@ def build_project_payload(
         "contamination_dir": {"path": "../qc/contamination"},
         "multiqc_report": {"path": "../qc/multiqc/multiqc_report.html"},
     }
-    return {
+    payload = {
         "declared_outputs": declared_outputs,
         "id": "demultiplex",
         "instance_id": f"demultiplex_{project}",
@@ -98,20 +100,26 @@ def build_project_payload(
         "params": {"sample_project": project},
         "outputs": outputs,
     }
+    if os.environ.get("LINKAR_EXECUTION_ID"):
+        payload["execution_id"] = os.environ["LINKAR_EXECUTION_ID"]
+    return payload
 
 
 def write_project_metadata(project_dir: Path, outputs: dict[str, object], project: str) -> None:
     payload = build_project_payload(project_dir, outputs, project)
     linkar_dir = project_dir / ".linkar"
     linkar_dir.mkdir(parents=True, exist_ok=True)
-    (linkar_dir / "meta.json").write_text(
-        json.dumps(payload, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
-    (project_dir / "template_outputs.json").write_text(
-        json.dumps(payload, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    for path in (linkar_dir / "meta.json", project_dir / "template_outputs.json"):
+        fd, temporary = tempfile.mkstemp(prefix=".metadata-", dir=path.parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, path)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
 
 
 def build_project_metadata(project_dir: Path, contract: dict[str, object]) -> Path:
@@ -138,6 +146,8 @@ def main() -> int:
     contract = load_contract(results_dir)
     projects = []
     for project_dir in sorted(path for path in output_root.iterdir() if path.is_dir()):
+        if not project_dir.resolve().is_relative_to(output_root.resolve()):
+            raise ValueError("Project output directory escapes the conversion root")
         if not fastq_files(project_dir):
             continue
         projects.append(build_project_metadata(project_dir, contract))
