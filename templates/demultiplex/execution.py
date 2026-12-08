@@ -170,6 +170,10 @@ def validate_override_cycles(env: dict[str, str], samplesheet: Path) -> None:
     reads = ElementTree.fromstring((Path(env["BCL_DIR"]) / "RunInfo.xml").read_bytes()).findall(".//Reads/Read")
     with samplesheet.open(newline="", encoding="utf-8-sig") as handle:
         rows = list(csv.reader(handle))
+    for row in rows:
+        if (len(row) > 1 and row[0].strip().lower() == "createfastqforindexreads"
+                and row[1].strip().lower() not in {"0", "false", "no"}):
+            raise ValueError("Index FASTQ output requires a separately qualified profile")
     overrides = [row[1].strip() for row in rows if len(row) > 1
                  and row[0].strip().lower() == "overridecycles" and row[1].strip()]
     for i, row in enumerate(rows):
@@ -290,7 +294,17 @@ def validate_outputs(root: Path, allow_empty: bool, qc_tool: str,
             or (context.get("contamination_tool") or "none") != contamination_tool.replace(",", "+")):
         raise ValueError("Pipeline summary does not match the processing profile")
     with sample_table.open(newline="", encoding="utf-8") as handle:
-        rows = list(csv.reader(handle, delimiter="\t"))
+        wire_rows = list(csv.reader(handle, delimiter="\t"))
+    rows = []
+    for row in wire_rows:
+        # The pinned writer emits name,R1,R2,additional_reads...,Project. With
+        # no additional index FASTQs this is five fields, including an empty
+        # fourth field. Retained older four-field tables remain readable.
+        if len(row) == 5 and not row[3]:
+            row = row[:3] + row[4:]
+        elif len(row) > 4:
+            raise ValueError("Additional index FASTQ outputs require a separately qualified profile")
+        rows.append(row)
     if not rows:
         raise ValueError("Pipeline produced no sample rows")
     fastqs: set[Path] = set()

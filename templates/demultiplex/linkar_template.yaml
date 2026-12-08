@@ -1,5 +1,5 @@
 id: demultiplex
-version: 0.4.0
+version: 0.4.1
 description: Run the pinned demultiplexing_prefect pipeline for Illumina or AVITI, with a frozen no-network machine execution mode.
 tools:
   required:
@@ -59,7 +59,7 @@ params:
   allow_empty_fastq:
     type: bool
     default: false
-    description: Explicit machine-mode policy allowing structurally empty FASTQ files. Missing or corrupt files always fail validation; this does not accept QC.
+    description: Explicit machine-mode policy allowing structurally empty FASTQ files. Missing files or malformed first records fail; complete-file integrity and QC acceptance remain separate.
 # Output paths and globs are resolved relative to LINKAR_RESULTS_DIR,
 # which defaults to <template_workspace>/results.
 outputs:

@@ -40,7 +40,9 @@ mq=r/'multiqc'; mq.mkdir()
 (mq/'multiqc_report.html').write_text('<html>MultiQC</html>')
 project_mq=q/'qc'/'multiqc'; project_mq.mkdir()
 (project_mq/'multiqc_report.html').write_text('<html>Project MultiQC</html>')
-(r/'samples.tsv').write_text('S1\t'+str(fastq)+'\t\tP1\n')
+(r/'samples.tsv').write_text('S1\t'+str(fastq)+'\t\t\tP1\n')
+if mode=='legacy_four_columns': (r/'samples.tsv').write_text('S1\t'+str(fastq)+'\t\tP1\n')
+if mode=='index_fastq_column': (r/'samples.tsv').write_text('S1\t'+str(fastq)+'\t\t'+str(q/'S1_I1.fastq.gz')+'\tP1\n')
 if mode=='wrong_project': (r/'samples.tsv').write_text('S1\t'+str(fastq)+'\t\tOther\n')
 if mode=='unexpected_sample': (r/'samples.tsv').write_text('S2\t'+str(fastq)+'\t\tP1\n')
 if mode=='duplicate_fastq': (r/'samples.tsv').write_text(('S1\t'+str(fastq)+'\t\tP1\n')*2)
@@ -157,7 +159,7 @@ class ExecutionTests(unittest.TestCase):
 
     def test_missing_corrupt_or_unrelated_outputs_never_succeed(self):
         for mode in ("corrupt_contract", "missing_fastq", "corrupt_fastq", "missing_qc", "wrong_context", "escaped_fastq",
-                     "wrong_project", "unexpected_sample", "duplicate_fastq", "reused_pair", "missing_project_report", "missing_converter_provenance"):
+                     "wrong_project", "unexpected_sample", "duplicate_fastq", "reused_pair", "missing_project_report", "missing_converter_provenance", "index_fastq_column"):
             with self.subTest(mode=mode):
                 shutil.rmtree(self.workspace / "results", ignore_errors=True)
                 completed = self.run_wrapper(TEST_MODE=mode)
@@ -171,6 +173,16 @@ class ExecutionTests(unittest.TestCase):
         completed = self.run_wrapper(TEST_MODE="wrong_fastq_sample")
         self.assertNotEqual(completed.returncode, 0)
         self.assertEqual(self.result()["output_validation"], "failed")
+
+    def test_retained_four_column_table_remains_readable(self):
+        completed = self.run_wrapper(TEST_MODE="legacy_four_columns")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_index_fastq_request_is_blocked_before_launch(self):
+        self.manifest.write_text("[BCLConvert_Settings]\nCreateFastqForIndexReads,1\n[Data]\nSample_ID,Sample_Project,index\nS1,P1,ACGT\n")
+        completed = self.run_wrapper(LINKAR_SAMPLESHEET_SHA256=self.digest())
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertFalse((self.root / "launches").exists())
 
     def test_project_metadata_respects_shared_umask_and_existing_mode(self):
         previous = os.umask(0o002)
