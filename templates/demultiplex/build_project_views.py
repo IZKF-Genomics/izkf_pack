@@ -112,6 +112,13 @@ def write_project_metadata(project_dir: Path, outputs: dict[str, object], projec
     for path in (linkar_dir / "meta.json", project_dir / "template_outputs.json"):
         fd, temporary = tempfile.mkstemp(prefix=".metadata-", dir=path.parent)
         try:
+            if path.exists():
+                mode = path.stat().st_mode & 0o777
+            else:
+                mask = os.umask(0)
+                os.umask(mask)
+                mode = 0o666 & ~mask
+            os.fchmod(fd, mode)
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 handle.write(json.dumps(payload, indent=2, sort_keys=True) + "\n")
                 handle.flush()

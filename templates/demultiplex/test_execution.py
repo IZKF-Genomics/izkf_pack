@@ -56,6 +56,9 @@ if mode=='missing_project_report': payload['outputs']['project_multiqc_reports']
 if mode=='missing_fastq': fastq.unlink()
 if mode=='escaped_fastq':
     fastq.unlink(); fastq.symlink_to(os.environ['SAMPLESHEET'])
+if mode=='wrong_fastq_sample':
+    renamed=fastq.with_name('Other_R1.fastq.gz'); fastq.rename(renamed)
+    (r/'samples.tsv').write_text('S1\t'+str(renamed)+'\t\tP1\n')
 Path(a.output_contract_file).write_text('broken json' if mode=='corrupt_contract' else json.dumps(payload))
 '''
 
@@ -156,6 +159,28 @@ class ExecutionTests(unittest.TestCase):
                 self.assertEqual(result["processing"], "succeeded")
                 self.assertEqual(result["output_validation"], "failed")
                 self.assertEqual(result["metadata_registration"], "not_started")
+
+    def test_fastq_filename_must_identify_the_manifest_sample(self):
+        completed = self.run_wrapper(TEST_MODE="wrong_fastq_sample")
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertEqual(self.result()["output_validation"], "failed")
+
+    def test_project_metadata_respects_shared_umask_and_existing_mode(self):
+        previous = os.umask(0o002)
+        try:
+            completed = self.run_wrapper()
+        finally:
+            os.umask(previous)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        meta = self.workspace / "results/output/P1/.linkar/meta.json"
+        self.assertEqual(meta.stat().st_mode & 0o777, 0o664)
+        result = self.workspace / "results/demultiplex_result.json"
+        self.assertEqual(result.stat().st_mode & 0o777, 0o664)
+        meta.chmod(0o640)
+        subprocess.run([sys.executable, str(HERE / "build_project_views.py"),
+                        "--results-dir", str(self.workspace / "results")], check=True,
+                       env=self.env, stdout=subprocess.DEVNULL)
+        self.assertEqual(meta.stat().st_mode & 0o777, 0o640)
 
     def test_paired_recipe_requires_both_reads(self):
         (self.raw / "RunInfo.xml").write_text('<RunInfo><Run><Reads><Read NumCycles="151" IsIndexedRead="N"/><Read NumCycles="151" IsIndexedRead="N"/></Reads></Run></RunInfo>')

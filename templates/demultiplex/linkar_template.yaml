@@ -113,7 +113,8 @@ outputs:
     glob: output/*/qc/contamination/**/*
   multiqc_dir: {}
   multiqc_report:
-    path: results/multiqc/multiqc_report.html
+    path: multiqc/multiqc_report.html
+    required: true
   project_multiqc_reports:
     glob: output/*/qc/multiqc/multiqc_report.html
   project_adoption_metadata:

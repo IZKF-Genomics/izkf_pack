@@ -24,12 +24,25 @@ from typing import Any
 UPSTREAM_COMMIT = "4d0c98aa2c4ebe5b3a4aafcee48760d70ee991ca"
 UPSTREAM_URL = "https://github.com/MoSafi2/demultiplexing_prefect"
 HERE = Path(__file__).resolve().parent
+# Pinned upstream normalizes both vendors to this Illumina-compatible shape.
+FASTQ_NAME = re.compile(
+    r"^(?P<sample>[A-Za-z0-9_.-]+?)(?:_S(?P<ordinal>\d+))?"
+    r"(?:_L(?P<lane>\d{3}))?_R(?P<read>[12])(?:_(?P<chunk>\d{3}))?"
+    r"\.(?:fastq|fq)(?:\.gz)?$", re.I)
 
 
-def atomic_json(path: Path, payload: dict[str, Any]) -> None:
+def atomic_json(path: Path, payload: dict[str, Any], *, shared: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=".demultiplex-", dir=path.parent)
     try:
+        if shared:
+            if path.exists():
+                mode = path.stat().st_mode & 0o777
+            else:
+                mask = os.umask(0)
+                os.umask(mask)
+                mode = 0o666 & ~mask
+            os.fchmod(fd, mode)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump(payload, handle, sort_keys=True, indent=2)
             handle.write("\n")
@@ -261,13 +274,18 @@ def validate_outputs(root: Path, allow_empty: bool, qc_tool: str,
             raise ValueError("samples.tsv pairing differs from the biological read recipe")
         observed.add((row[0], row[3]))
         validate_sample_reports(root, row, qc_tool, contamination_tool)
+        pair_key = None
         for read_number, value in enumerate((row[1], row[2]), start=1):
             if not value:
                 continue
             path = contained_file(value, root)
-            tag = re.search(r"_(R[12])(?:_\d{3})?\.(?:fastq|fq)(?:\.gz)?$", path.name, re.I)
-            if tag is None or tag.group(1).upper() != f"R{read_number}":
-                raise ValueError("FASTQ read tag does not match its samples.tsv column")
+            parsed = FASTQ_NAME.fullmatch(path.name)
+            if parsed is None or int(parsed["read"]) != read_number or parsed["sample"] != row[0]:
+                raise ValueError("FASTQ sample/read identity does not match its samples.tsv column")
+            key = tuple(parsed[name] for name in ("sample", "ordinal", "lane", "chunk"))
+            if pair_key is not None and key != pair_key:
+                raise ValueError("Paired FASTQs have different sample/lane/chunk identities")
+            pair_key = key
             if not path.is_relative_to(root / "output"):
                 raise ValueError("FASTQ is outside conversion output")
             if row[3] and not path.is_relative_to(root / "output" / row[3]):
@@ -375,7 +393,7 @@ def execute(env: dict[str, str]) -> int:
         try:
             events.emit(stage, "stage_started")
             upstream, samplesheet, threads = preflight(env, root)
-            atomic_json(result_path, result)
+            atomic_json(result_path, result, shared=True)
             atomic_json(marker, dict(execution_id=execution_id,
                                     samplesheet_sha256=result["samplesheet_sha256"]))
             pack_root = Path(env.get("LINKAR_PACK_ROOT", str(HERE.parents[1])))
@@ -399,7 +417,7 @@ def execute(env: dict[str, str]) -> int:
             stage = "pipeline"
             events.emit(stage, "stage_started")
             result["processing"] = "running"
-            atomic_json(result_path, result)
+            atomic_json(result_path, result, shared=True)
             completed = subprocess.run(args, cwd=upstream, env=env, check=False)
             result["pipeline_returncode"] = completed.returncode
             if completed.returncode:
@@ -420,7 +438,7 @@ def execute(env: dict[str, str]) -> int:
                             "--results-dir", str(root)], env=env, check=True)
             result["metadata_registration"] = "succeeded"
             result["state"] = "succeeded"
-            atomic_json(result_path, result)
+            atomic_json(result_path, result, shared=True)
             events.emit(stage, "stage_finished")
             return 0
         except (ValueError, KeyError, OSError, ElementTree.ParseError, subprocess.SubprocessError) as exc:
@@ -431,7 +449,7 @@ def execute(env: dict[str, str]) -> int:
             if stage == "collecting_outputs":
                 result["metadata_registration"] = "failed"
             result.update(state="failed", failed_stage=stage, error_class=type(exc).__name__)
-            atomic_json(result_path, result)
+            atomic_json(result_path, result, shared=True)
             events.emit(stage, "stage_failed")
             print(f"Demultiplex {stage} failed: {exc}", file=sys.stderr)
             return 2
