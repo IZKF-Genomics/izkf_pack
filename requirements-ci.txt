@@ -1,4 +1,4 @@
-linkar @ git+https://github.com/chaochungkuo/linkar.git@main
+linkar @ git+https://github.com/chaochungkuo/linkar.git@a95ca0f65f19162a93ac8b6be7f20ebff95d95b5
 leidenalg==0.10.2
 python-igraph==0.11.9
 PyYAML==6.0.3
