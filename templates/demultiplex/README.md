@@ -4,8 +4,9 @@ This Linkar template runs a pinned upstream `demultiplexing_prefect` checkout.
 Manual execution can clone it; machine execution uses a pre-provisioned checkout
 without runtime downloads. The pack does not vendor the pipeline source.
 
-Version **0.4.0** adds an opt-in frozen machine execution contract. Existing manual
-render/run workflows remain available.
+Version **0.4.1** retains the opt-in frozen machine execution contract introduced
+in 0.4.0 and reads the actual pinned pipeline's five-column sample table.
+Existing manual render/run workflows remain available.
 
 ## Upstream source
 
@@ -191,7 +192,8 @@ pixi run linkar test demultiplex --pack /path/to/izkf_pack
 ## SeqWatch machine execution
 
 Machine mode is selected only when Linkar supplies `LINKAR_EXECUTION_ID`. Use the
-versioned machine interface in Linkar 0.9.0 or later, not a remote HTTP run call.
+versioned machine interface in the supported Linkar 0.9.x or 0.10.x runtime,
+not a remote HTTP run call. See the [qualified pair guide](../../docs/compatibility.md).
 SeqWatch owns job admission, supervision, resources, retries and recovery.
 
 The fixed request supplies `bcl_dir`, `platform`, `samplesheet`,
@@ -234,6 +236,14 @@ consistent single/paired FASTQ assignments without path escapes or reused files,
 and the requested per-sample QC/contamination reports. Required run-level MultiQC
 must exist. Declared outputs are relative to the result directory; version 0.4.0
 corrects earlier double-`results/` declarations without moving output files.
+
+The pinned pipeline writes `samples.tsv` as sample name, R1, optional R2,
+additional index FASTQs, then Project. With no index FASTQs this contains five
+tab-separated columns, including an empty fourth column. Version 0.4.1 validates
+that shape and retains the older four-column form. Index FASTQ output is outside
+the initial qualified profile: an explicit `CreateFastqForIndexReads` request is
+blocked before conversion, and nonempty additional FASTQ columns fail validation
+instead of being mistaken for Project labels.
 
 FASTQ validation checks a bounded first record, not full-file gzip integrity,
 read counts or QC acceptance. Empty existing FASTQs fail by default; explicitly
