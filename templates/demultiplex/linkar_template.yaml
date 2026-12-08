@@ -1,6 +1,6 @@
 id: demultiplex
-version: 0.3.4
-description: Clone and run the upstream demultiplexing_prefect pipeline for Illumina or AVITI runs through Linkar.
+version: 0.4.0
+description: Run the pinned demultiplexing_prefect pipeline for Illumina or AVITI, with a frozen no-network machine execution mode.
 tools:
   required:
     - git
@@ -52,64 +52,82 @@ params:
     type: path
     default: ""
     description: FastQ Screen configuration file.
+  upstream_dir:
+    type: path
+    default: ""
+    description: Optional pre-provisioned clean checkout of the pinned upstream commit. Required for machine execution; no runtime clone or fetch is performed in that mode.
+  allow_empty_fastq:
+    type: bool
+    default: false
+    description: Explicit machine-mode policy allowing structurally empty FASTQ files. Missing or corrupt files always fail validation; this does not accept QC.
 # Output paths and globs are resolved relative to LINKAR_RESULTS_DIR,
 # which defaults to <template_workspace>/results.
 outputs:
   results_dir:
-    path: results
+    path: .
   output_dir:
-    path: results/output
+    path: output
+    required: true
   samples_tsv:
-    path: results/samples.tsv
+    path: samples.tsv
+    required: true
   software_versions:
-    path: results/software_versions.json
+    path: software_versions.json
+    required: true
+  demultiplex_result:
+    path: demultiplex_result.json
+    required: true
   demux_fastq_files:
-    glob: results/output/*/*.fastq.gz
+    glob: output/*/*.fastq.gz
   aviti_auxiliary_dir: {}
   project_qc_dirs:
-    glob: results/output/*/qc
+    glob: output/*/qc
   fastqc_dir: {}
   fastqc_project_dirs:
-    glob: results/output/*/qc/fastqc
+    glob: output/*/qc/fastqc
   fastqc_reports:
-    glob: results/output/*/qc/fastqc/*_fastqc.html
+    glob: output/*/qc/fastqc/*_fastqc.html
   fastp_dir: {}
   fastp_project_dirs:
-    glob: results/output/*/qc/fastp
+    glob: output/*/qc/fastp
   fastp_html_reports:
-    glob: results/output/*/qc/fastp/*.html
+    glob: output/*/qc/fastp/*.html
   fastp_json_reports:
-    glob: results/output/*/qc/fastp/*.json
+    glob: output/*/qc/fastp/*.json
   fastp_passthrough_dir: {}
   fastp_passthrough_project_dirs:
-    glob: results/output/*/qc/fastp_passthrough
+    glob: output/*/qc/fastp_passthrough
   fastp_passthrough_fastq_files:
-    glob: results/output/*/qc/fastp_passthrough/**/*.fastq.gz
+    glob: output/*/qc/fastp_passthrough/**/*.fastq.gz
   falco_dir: {}
   falco_project_dirs:
-    glob: results/output/*/qc/falco
+    glob: output/*/qc/falco
   falco_reports:
-    glob: results/output/*/qc/falco/**/*.html
+    glob: output/*/qc/falco/**/*.html
   contamination_dir: {}
   contamination_outputs:
-    glob: results/contamination/**/*
+    glob: contamination/**/*
   project_contamination_dirs:
-    glob: results/output/*/qc/contamination
+    glob: output/*/qc/contamination
   project_contamination_outputs:
-    glob: results/output/*/qc/contamination/**/*
+    glob: output/*/qc/contamination/**/*
   multiqc_dir: {}
   multiqc_report:
-    path: results/multiqc/multiqc_report.html
+    path: multiqc/multiqc_report.html
+    required: true
   project_multiqc_reports:
-    glob: results/output/*/qc/multiqc/multiqc_report.html
+    glob: output/*/qc/multiqc/multiqc_report.html
   project_adoption_metadata:
-    glob: results/output/*/.linkar/meta.json
+    glob: output/*/.linkar/meta.json
   project_template_outputs_json:
-    glob: results/output/*/template_outputs.json
+    glob: output/*/template_outputs.json
   template_outputs_json:
-    path: results/template_outputs.json
+    path: template_outputs.json
+    required: true
   run_summary:
-    glob: results/.pipeline/*/run_summary.json
+    glob: .pipeline/*/run_summary.json
+    required: true
+    min_count: 1
 cleanup:
   - path: .pixi
     type: dir

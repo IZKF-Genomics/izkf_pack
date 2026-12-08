@@ -172,6 +172,7 @@ def make_fake_demux_bin(root: Path) -> Path:
         "fi\n"
         "if [[ \"${1:-}\" == \"clean\" ]]; then\n"
         "  rm -rf \"${2:?}/demultiplexing_prefect\" \"${2:?}/.pixi\"\n"
+        "  if [[ \"${TEST_CLEAN_FAIL:-}\" == 1 ]]; then exit 73; fi\n"
         "  exit 0\n"
         "fi\n"
         "echo \"unsupported fake linkar invocation: $*\" >&2\n"
@@ -337,6 +338,7 @@ def assert_aviti_manifest_validation() -> None:
 def main() -> None:
     assert_manual_manifest_skeletons()
     assert_aviti_manifest_validation()
+    subprocess.run([sys.executable, str(TEMPLATE_DIR / "test_execution.py")], check=True)
 
     with tempfile.TemporaryDirectory(prefix="linkar-demultiplex-test-") as tmp:
         tmpdir = Path(tmp)
@@ -484,12 +486,12 @@ def main() -> None:
         assert 'find "${results_dir}/output" -type d -exec chmod 775 {} +' in template_run_sh
         assert 'upstream_commit="4d0c98aa2c4ebe5b3a4aafcee48760d70ee991ca"' in template_run_sh
         assert 'upstream_repo_url="https://github.com/MoSafi2/demultiplexing_prefect"' in template_run_sh
-        assert "results/output/*/qc/contamination/**/*" in template_yaml
-        assert "results/output/*/qc/multiqc/multiqc_report.html" in template_yaml
-        assert "results/output/*/.linkar/meta.json" in template_yaml
-        assert "results/output/*/template_outputs.json" in template_yaml
-        assert "results/output/*/qc/fastp_passthrough/**/*.fastq.gz" in template_yaml
-        assert "path: results/samples.tsv" in template_yaml
+        assert "glob: output/*/qc/contamination/**/*" in template_yaml
+        assert "glob: output/*/qc/multiqc/multiqc_report.html" in template_yaml
+        assert "glob: output/*/.linkar/meta.json" in template_yaml
+        assert "glob: output/*/template_outputs.json" in template_yaml
+        assert "glob: output/*/qc/fastp_passthrough/**/*.fastq.gz" in template_yaml
+        assert "path: samples.tsv" in template_yaml
         assert "software_versions.json" in template_run_sh
         assert 'python3 "${pack_root}/functions/software_versions.py"' in template_run_sh
         assert '--command "demultiplexer=$(' in template_run_sh
@@ -501,6 +503,17 @@ def main() -> None:
         assert not (TEMPLATE_DIR / "demux_pipeline" / "cli.py").exists()
         assert not (TEMPLATE_DIR / "pixi.toml").exists()
         assert not (TEMPLATE_DIR / "pixi.lock").exists()
+
+        cleanup_warning = subprocess.run(
+            ["bash", str(TEMPLATE_DIR / "run.sh")], cwd=tmpdir,
+            env={**os.environ, **env, "TEST_CLEAN_FAIL": "1"},
+            text=True, capture_output=True, check=False,
+        )
+        assert cleanup_warning.returncode == 0, cleanup_warning.stderr
+        assert "cleanup requires maintenance" in cleanup_warning.stderr
+        assert json.loads((results_dir / "cleanup_warning.json").read_text()) == {
+            "cleanup": "warning", "processing": "succeeded"
+        }
 
     print("demultiplex template test passed")
 

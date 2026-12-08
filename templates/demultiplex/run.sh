@@ -10,6 +10,12 @@ pack_root="${LINKAR_PACK_ROOT:-$(cd "${script_dir}/../.." && pwd)}"
 results_dir="${LINKAR_RESULTS_DIR:?}"
 samplesheet_path="${SAMPLESHEET:?}"
 
+# Machine execution has its own frozen-input and no-replay contract. Linkar owns
+# its terminal state and cleanup; do not call collect/clean from inside this run.
+if [[ -n "${LINKAR_EXECUTION_ID:-}" ]]; then
+  exec python3 "${script_dir}/execution.py"
+fi
+
 if [[ "${samplesheet_path}" != /* ]]; then
   samplesheet_path="${script_dir}/${samplesheet_path#./}"
 fi
@@ -71,5 +77,9 @@ else
   linkar collect "${script_dir}"
 fi
 
-# Remove template-declared runtime artifacts.
-linkar clean "${script_dir}" --yes
+# Processing/registration already succeeded. Cleanup failure needs maintenance,
+# not another converter run, and must not change the processing exit outcome.
+if ! linkar clean "${script_dir}" --yes; then
+  printf '%s\n' 'WARNING: demultiplex succeeded; cleanup requires maintenance.' >&2
+  printf '%s\n' '{"cleanup":"warning","processing":"succeeded"}' > "${results_dir}/cleanup_warning.json"
+fi
