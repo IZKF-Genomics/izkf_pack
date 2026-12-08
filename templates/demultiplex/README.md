@@ -252,6 +252,22 @@ state. In manual mode, cleanup failure is a warning in
 `results/cleanup_warning.json` and does not change successful processing to a
 converter failure.
 
+Machine converter provenance comes from the actual native `command_started`
+event, not an outer-shell PATH version probe. It records the resolved converter
+path and SHA-256 observed after pipeline completion; `version` remains unknown
+rather than claiming a different installed executable's version. Provisioning
+must keep vendor binaries immutable: the Git commit alone does not pin ignored
+local binaries or the Pixi environment. Project metadata and the public result
+summary preserve existing file modes or the process umask so the configured
+collector group can read them; private launch state remains restricted.
+
+Bounded Linkar logs do not bound buffers inside the pinned upstream pipeline:
+its subprocess helper currently uses `communicate()`. Also, `threads` budgets
+upstream QC/contamination and AVITI conversion, while Illumina conversion may use
+its own defaults. Host memory/CPU enforcement and supervisor/reboot qualification
+are still required before unattended production activation. This template does
+not implement that supervisor or authorize production jobs.
+
 ## Reliability regression tests
 
 `python3 templates/demultiplex/test.py` runs the existing manual/manifest tests

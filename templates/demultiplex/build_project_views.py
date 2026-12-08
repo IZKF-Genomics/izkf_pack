@@ -108,8 +108,12 @@ def build_project_payload(
 def write_project_metadata(project_dir: Path, outputs: dict[str, object], project: str) -> None:
     payload = build_project_payload(project_dir, outputs, project)
     linkar_dir = project_dir / ".linkar"
+    if linkar_dir.is_symlink() or not linkar_dir.resolve().is_relative_to(project_dir.resolve()):
+        raise ValueError("Project metadata directory must remain inside its output directory")
     linkar_dir.mkdir(parents=True, exist_ok=True)
     for path in (linkar_dir / "meta.json", project_dir / "template_outputs.json"):
+        if path.is_symlink():
+            raise ValueError("Project metadata target cannot be a symbolic link")
         fd, temporary = tempfile.mkstemp(prefix=".metadata-", dir=path.parent)
         try:
             if path.exists():

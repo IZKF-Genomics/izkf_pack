@@ -195,6 +195,38 @@ def require_nonempty(path: Path, root: Path) -> None:
         raise ValueError("Required report is empty")
 
 
+def converter_provenance(root: Path, summary_path: Path, platform: str) -> dict[str, Any]:
+    events = contained_file(str(summary_path.parent / "events.jsonl"), root)
+    if events.stat().st_size > 32 * 1024 * 1024:
+        raise ValueError("Pipeline event journal exceeds the metadata size limit")
+    expected_tool = "bases2fastq" if platform == "aviti" else "bcl-convert"
+    command = None
+    with events.open(encoding="utf-8") as handle:
+        for line in handle:
+            if len(line) > 1024 * 1024:
+                raise ValueError("Pipeline event exceeds the metadata size limit")
+            event = json.loads(line)
+            if not isinstance(event, dict):
+                raise ValueError("Malformed native pipeline event")
+            if event.get("type") == "command_started" and event.get("step") == "demux" and event.get("tool") == expected_tool:
+                if command is not None:
+                    raise ValueError("Multiple native converter invocations require review")
+                command = event.get("cmd")
+    if (not isinstance(command, list) or not command or not isinstance(command[0], str)
+            or not Path(command[0]).is_absolute()):
+        raise ValueError("Native converter command has no explicit executable identity")
+    executable = Path(command[0]).resolve(strict=True)
+    if not executable.is_file():
+        raise ValueError("Executed converter is unavailable for provenance inspection")
+    digest = hashlib.sha256()
+    with executable.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return dict(name="demultiplexer", tool=expected_tool, source="native_command_event",
+                executable=str(executable), sha256=digest.hexdigest(), version=None,
+                checksum_basis="executable_observed_after_pipeline", version_basis="not_probed")
+
+
 def validate_sample_reports(root: Path, row: list[str], qc_tool: str,
                             contamination_tool: str) -> None:
     sample, r1, r2, project = row
@@ -231,7 +263,7 @@ def validate_sample_reports(root: Path, row: list[str], qc_tool: str,
 
 def validate_outputs(root: Path, allow_empty: bool, qc_tool: str,
                      contamination_tool: str, env: dict[str, str]) -> dict[str, Any]:
-    contract = checked_json(root / "template_outputs.json")
+    contract = checked_json(contained_file(str(root / "template_outputs.json"), root))
     if Path(str(contract.get("outdir", ""))).resolve() != root:
         raise ValueError("Pipeline output contract identifies a different result root")
     outputs = contract.get("outputs")
@@ -240,7 +272,8 @@ def validate_outputs(root: Path, allow_empty: bool, qc_tool: str,
     sample_table = contained_file(outputs.get("samples_tsv"), root)
     if sample_table != root / "samples.tsv":
         raise ValueError("Pipeline sample table is not the expected samples.tsv")
-    summary = checked_json(contained_file(outputs.get("run_summary"), root))
+    summary_path = contained_file(outputs.get("run_summary"), root)
+    summary = checked_json(summary_path)
     counts = summary.get("counts")
     if not isinstance(counts, dict) or counts.get("failures") != 0:
         raise ValueError("Pipeline summary retains failed commands")
@@ -310,6 +343,14 @@ def validate_outputs(root: Path, allow_empty: bool, qc_tool: str,
         if key == "project_multiqc_reports":
             for path in values.values():
                 contained_file(path, root)
+    software = checked_json(root / "software_versions.json")
+    entries = software.get("software")
+    if not isinstance(entries, list):
+        raise ValueError("Software provenance has no software list")
+    software["software"] = [entry for entry in entries if isinstance(entry, dict)
+                            and entry.get("name") != "demultiplexer"] + [
+                                converter_provenance(root, summary_path, env["PLATFORM"])]
+    atomic_json(root / "software_versions.json", software, shared=True)
     return dict(sample_rows=len(rows), fastq_files=len(fastqs), empty_fastq_files=empty,
                 qc_tool=qc_tool, contamination_tool=contamination_tool,
                 integrity_check="bounded_first_record", qc_acceptance="not_evaluated")
@@ -399,10 +440,8 @@ def execute(env: dict[str, str]) -> int:
             pack_root = Path(env.get("LINKAR_PACK_ROOT", str(HERE.parents[1])))
             versions_env = env | {"UPSTREAM_COMMIT": UPSTREAM_COMMIT,
                                   "UPSTREAM_REPO_URL": UPSTREAM_URL}
-            tool = "bases2fastq" if env["PLATFORM"] == "aviti" else "bcl-convert"
             subprocess.run([sys.executable, str(pack_root / "functions/software_versions.py"),
                 "--spec", str(HERE / "software_versions_spec.yaml"),
-                "--command", f"demultiplexer={tool} --version",
                 "--output", str(root / "software_versions.json")], env=versions_env, check=True, timeout=30)
             args = ["pixi", "run", "--locked", "--no-install", "--offline", "demux-pipeline", "--outdir", str(root),
                     "--platform", env["PLATFORM"], "--input-dir", env["BCL_DIR"],

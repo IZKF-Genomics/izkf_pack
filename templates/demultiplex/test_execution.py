@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 PIN = "4d0c98aa2c4ebe5b3a4aafcee48760d70ee991ca"
 
 FAKE_PIPELINE = r'''#!/usr/bin/env python3
-import argparse, gzip, json, os, sys
+import argparse, gzip, json, os, sys, shutil
 from pathlib import Path
 if sys.argv[1:] == ['--version']:
     print('pixi test')
@@ -50,9 +50,11 @@ context={'outdir':str(r),'mode':'demux','thread_budget':int(a.threads),'qc_tool'
          'inputs':{'input_dir':a.input_dir,'samplesheet':a.samplesheet}}
 if mode=='wrong_context': context['inputs']['input_dir']='/wrong/raw'
 (s/'run_summary.json').write_text(json.dumps({'context':context,'counts':{'failures':0}}))
+(s/'events.jsonl').write_text(json.dumps({'type':'command_started','step':'demux','tool':'bcl-convert','cmd':[shutil.which('bcl-convert'),'--input-dir',a.input_dir]})+'\n')
 payload={'outdir':str(r),'outputs':{'samples_tsv':str(r/'samples.tsv'),'run_summary':str(s/'run_summary.json'),
          'multiqc_report':str(mq/'multiqc_report.html'),'project_multiqc_reports':{'P1':str(project_mq/'multiqc_report.html')},'project_qc_dirs':{'P1':str(q/'qc')},'project_contamination_dirs':{}}}
 if mode=='missing_project_report': payload['outputs']['project_multiqc_reports']={}
+if mode=='missing_converter_provenance': (s/'events.jsonl').unlink()
 if mode=='missing_fastq': fastq.unlink()
 if mode=='escaped_fastq':
     fastq.unlink(); fastq.symlink_to(os.environ['SAMPLESHEET'])
@@ -115,6 +117,11 @@ class ExecutionTests(unittest.TestCase):
         self.assertEqual(result["state"], "succeeded")
         self.assertEqual(result["processing"], "succeeded")
         self.assertEqual(result["cleanup"], "deferred_to_supervisor")
+        software = json.loads((self.workspace / 'results/software_versions.json').read_text())
+        actual = next(entry for entry in software['software'] if entry['name']=='demultiplexer')
+        self.assertEqual(actual['source'], 'native_command_event')
+        self.assertIsNone(actual['version'])
+        self.assertEqual(actual['sha256'], hashlib.sha256(Path(actual['executable']).read_bytes()).hexdigest())
         self.assertFalse((self.root / "nested-linkar").exists())
         project = self.workspace / "results/output/P1/.linkar/meta.json"
         self.assertEqual(json.loads(project.read_text())["execution_id"], "attempt-001")
@@ -150,7 +157,7 @@ class ExecutionTests(unittest.TestCase):
 
     def test_missing_corrupt_or_unrelated_outputs_never_succeed(self):
         for mode in ("corrupt_contract", "missing_fastq", "corrupt_fastq", "missing_qc", "wrong_context", "escaped_fastq",
-                     "wrong_project", "unexpected_sample", "duplicate_fastq", "reused_pair", "missing_project_report"):
+                     "wrong_project", "unexpected_sample", "duplicate_fastq", "reused_pair", "missing_project_report", "missing_converter_provenance"):
             with self.subTest(mode=mode):
                 shutil.rmtree(self.workspace / "results", ignore_errors=True)
                 completed = self.run_wrapper(TEST_MODE=mode)
@@ -181,6 +188,20 @@ class ExecutionTests(unittest.TestCase):
                         "--results-dir", str(self.workspace / "results")], check=True,
                        env=self.env, stdout=subprocess.DEVNULL)
         self.assertEqual(meta.stat().st_mode & 0o777, 0o640)
+
+    def test_project_metadata_cannot_follow_external_linkar_directory(self):
+        completed = self.run_wrapper()
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        meta_dir = self.workspace / "results/output/P1/.linkar"
+        shutil.rmtree(meta_dir)
+        outside = self.root / "outside"
+        outside.mkdir()
+        meta_dir.symlink_to(outside, target_is_directory=True)
+        completed = subprocess.run([sys.executable, str(HERE / "build_project_views.py"),
+                                   "--results-dir", str(self.workspace / "results")],
+                                  env=self.env, text=True, capture_output=True)
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertFalse((outside / "meta.json").exists())
 
     def test_paired_recipe_requires_both_reads(self):
         (self.raw / "RunInfo.xml").write_text('<RunInfo><Run><Reads><Read NumCycles="151" IsIndexedRead="N"/><Read NumCycles="151" IsIndexedRead="N"/></Reads></Run></RunInfo>')
