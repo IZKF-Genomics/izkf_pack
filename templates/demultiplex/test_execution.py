@@ -162,6 +162,19 @@ class ExecutionTests(unittest.TestCase):
         self.assertNotEqual(completed.returncode, 0)
         self.assertEqual(self.result()["output_validation"], "failed")
 
+    def test_missing_manifest_sample_is_not_inferred_zero(self):
+        self.manifest.write_text(self.manifest.read_text() + "S2,P1,TTTT\n")
+        completed = self.run_wrapper(LINKAR_SAMPLESHEET_SHA256=self.digest())
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertEqual(self.result()["processing"], "succeeded")
+        self.assertEqual(self.result()["output_validation"], "failed")
+
+    def test_same_fastq_cannot_supply_both_paired_reads(self):
+        (self.raw / "RunInfo.xml").write_text('<RunInfo><Run><Reads><Read NumCycles="151" IsIndexedRead="N"/><Read NumCycles="151" IsIndexedRead="N"/></Reads></Run></RunInfo>')
+        completed = self.run_wrapper(TEST_MODE="reused_pair")
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertEqual(self.result()["output_validation"], "failed")
+
     def test_retained_read_override_is_blocked_before_launch(self):
         self.manifest.write_text("[BCLConvert_Settings]\nOverrideCycles,N151\n[Data]\nSample_ID,Sample_Project,index\nS1,P1,ACGT\n")
         completed = self.run_wrapper(LINKAR_SAMPLESHEET_SHA256=self.digest())

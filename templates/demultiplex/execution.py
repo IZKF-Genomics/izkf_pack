@@ -261,10 +261,13 @@ def validate_outputs(root: Path, allow_empty: bool, qc_tool: str,
             raise ValueError("samples.tsv pairing differs from the biological read recipe")
         observed.add((row[0], row[3]))
         validate_sample_reports(root, row, qc_tool, contamination_tool)
-        for value in (row[1], row[2]):
+        for read_number, value in enumerate((row[1], row[2]), start=1):
             if not value:
                 continue
             path = contained_file(value, root)
+            tag = re.search(r"_(R[12])(?:_\d{3})?\.(?:fastq|fq)(?:\.gz)?$", path.name, re.I)
+            if tag is None or tag.group(1).upper() != f"R{read_number}":
+                raise ValueError("FASTQ read tag does not match its samples.tsv column")
             if not path.is_relative_to(root / "output"):
                 raise ValueError("FASTQ is outside conversion output")
             if row[3] and not path.is_relative_to(root / "output" / row[3]):
