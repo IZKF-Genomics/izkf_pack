@@ -286,6 +286,9 @@ def validate_outputs(root: Path, allow_empty: bool, qc_tool: str,
         values = outputs.get(key, {})
         if not isinstance(values, dict):
             raise ValueError(f"Invalid output map: {key}")
+        projects = {row[3] for row in rows if row[3]}
+        if (key != "project_contamination_dirs" or contamination_tool != "none") and not projects <= values.keys():
+            raise ValueError(f"Required Project output is absent from {key}")
         if key == "project_multiqc_reports":
             for path in values.values():
                 contained_file(path, root)

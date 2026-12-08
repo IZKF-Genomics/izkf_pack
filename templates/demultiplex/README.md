@@ -1,7 +1,8 @@
 # demultiplex
 
-This Linkar template clones a pinned upstream `demultiplexing_prefect` checkout at execution time
-instead of vendoring a snapshot into the pack.
+This Linkar template runs a pinned upstream `demultiplexing_prefect` checkout.
+Manual execution can clone it; machine execution uses a pre-provisioned checkout
+without runtime downloads. The pack does not vendor the pipeline source.
 
 Version **0.4.0** adds an opt-in frozen machine execution contract. Existing manual
 render/run workflows remain available.
@@ -11,8 +12,10 @@ render/run workflows remain available.
 - repo: `https://github.com/MoSafi2/demultiplexing_prefect`
 - pinned commit: `4d0c98aa2c4ebe5b3a4aafcee48760d70ee991ca`
 
-Each rendered or executed run clones the upstream repository into the run directory, checks out the
-pinned commit above, and launches the pipeline from that staged checkout.
+Manual execution clones the upstream repository into the run directory, checks
+out the pinned commit above, and launches the pipeline from that staged checkout.
+Rendering alone does not run the pipeline. Machine execution uses the separately
+provisioned checkout described below.
 
 ## Linkar interface
 

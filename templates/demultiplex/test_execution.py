@@ -52,6 +52,7 @@ if mode=='wrong_context': context['inputs']['input_dir']='/wrong/raw'
 (s/'run_summary.json').write_text(json.dumps({'context':context,'counts':{'failures':0}}))
 payload={'outdir':str(r),'outputs':{'samples_tsv':str(r/'samples.tsv'),'run_summary':str(s/'run_summary.json'),
          'multiqc_report':str(mq/'multiqc_report.html'),'project_multiqc_reports':{'P1':str(project_mq/'multiqc_report.html')},'project_qc_dirs':{'P1':str(q/'qc')},'project_contamination_dirs':{}}}
+if mode=='missing_project_report': payload['outputs']['project_multiqc_reports']={}
 if mode=='missing_fastq': fastq.unlink()
 if mode=='escaped_fastq':
     fastq.unlink(); fastq.symlink_to(os.environ['SAMPLESHEET'])
@@ -146,7 +147,7 @@ class ExecutionTests(unittest.TestCase):
 
     def test_missing_corrupt_or_unrelated_outputs_never_succeed(self):
         for mode in ("corrupt_contract", "missing_fastq", "corrupt_fastq", "missing_qc", "wrong_context", "escaped_fastq",
-                     "wrong_project", "unexpected_sample", "duplicate_fastq", "reused_pair"):
+                     "wrong_project", "unexpected_sample", "duplicate_fastq", "reused_pair", "missing_project_report"):
             with self.subTest(mode=mode):
                 shutil.rmtree(self.workspace / "results", ignore_errors=True)
                 completed = self.run_wrapper(TEST_MODE=mode)
