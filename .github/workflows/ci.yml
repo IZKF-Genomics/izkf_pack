@@ -17,8 +17,8 @@ jobs:
         include:
           - linkar_version: "0.9.0"
             linkar_ref: "0781c8126df8949414bb996c7f6dd6e9814fcfe7"
-          - linkar_version: "0.10.0"
-            linkar_ref: "c6fa1a85292c80942660f6dd857ce916970b645a"
+          - linkar_version: "0.10.1"
+            linkar_ref: "fae60db52aa092865851a0e98f4b4ec183f3c1ff"
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v7

@@ -14,7 +14,7 @@ upgrade existing rendered workspaces.
 ## CI matrix
 
 The two entries in `.github/workflows/ci.yml` pin an exact Linkar commit for 0.9.0
-and 0.10.0. Each job installs the selected runtime alongside the same pinned
+and 0.10.1. Each job installs the selected runtime alongside the same pinned
 `requirements-ci.txt` test dependencies, asserts the actual runtime version,
 runs all scripts discovered by `scripts/run_tests.py`, and validates the whole
 pack. Fail-fast is disabled so a failure in one pair does not hide the other.
@@ -23,6 +23,10 @@ pack. Fail-fast is disabled so a failure in one pair does not hide the other.
 the matrix overrides that runtime explicitly. A passing job qualifies its exact
 runtime commit plus the checked-out pack revision. It does not certify every
 future commit with the same version string.
+
+Use the qualified 0.10.1 patch for managed updates. Its installer acceptance
+includes a repeated update using the installation receipt written by the previous
+update, in addition to the pack's runtime regression matrix.
 
 Use Python 3.12 for the complete suite: the pinned Scanpy 1.12.1 dependency
 requires Python >=3.12. Use an isolated environment, temporary Linkar home and
