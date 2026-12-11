@@ -63,10 +63,16 @@ linkar --version
 pixi --version
 ```
 
-This pack supports Linkar **0.9.x and 0.10.x** and machine protocol
+This pack supports Linkar **0.9.x, 0.10.x and 0.11.x** and machine protocol
 `linkar-machine/1`. CI runs the complete pack suite against the exact runtime
 commits listed in the [compatibility guide](docs/compatibility.md). Linkar 0.10
 checks the declaration before updating a pack; older runtimes do not enforce it.
+
+Linkar 0.11 adds lightweight release/revision discovery with
+`linkar updates --refresh --format json` and cached interactive update notices.
+Those observations do not update this pack or qualify a deployment. Project pins,
+local modifications and existing rendered workspaces stay unchanged; see the
+compatibility guide for the exact qualified runtime commits.
 
 For most users, register the published GitHub pack as a global Linkar pack:
 

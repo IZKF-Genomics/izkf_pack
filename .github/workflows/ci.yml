@@ -19,6 +19,8 @@ jobs:
             linkar_ref: "0781c8126df8949414bb996c7f6dd6e9814fcfe7"
           - linkar_version: "0.10.1"
             linkar_ref: "fae60db52aa092865851a0e98f4b4ec183f3c1ff"
+          - linkar_version: "0.11.0"
+            linkar_ref: "029ed22cf997139736398fbb2d5ba829fa0291fc"
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v7

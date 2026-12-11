@@ -1,6 +1,6 @@
 # Linkar compatibility and qualification
 
-The supported engine range is **Linkar >=0.9,<0.11** with machine protocol
+The supported engine range is **Linkar >=0.9,<0.12** with machine protocol
 `linkar-machine/1`, declared in the root `linkar_pack.yaml`. Linkar 0.10 validates
 this metadata before activating an updated pack. Linkar 0.9 can use this pack's
 machine interface, but does not enforce the compatibility declaration itself.
@@ -13,8 +13,8 @@ upgrade existing rendered workspaces.
 
 ## CI matrix
 
-The two entries in `.github/workflows/ci.yml` pin an exact Linkar commit for 0.9.0
-and 0.10.1. Each job installs the selected runtime alongside the same pinned
+The three entries in `.github/workflows/ci.yml` pin an exact Linkar commit for 0.9.0,
+0.10.1 and 0.11.0. Each job installs the selected runtime alongside the same pinned
 `requirements-ci.txt` test dependencies, asserts the actual runtime version,
 runs all scripts discovered by `scripts/run_tests.py`, and validates the whole
 pack. Fail-fast is disabled so a failure in one pair does not hide the other.
@@ -24,9 +24,19 @@ the matrix overrides that runtime explicitly. A passing job qualifies its exact
 runtime commit plus the checked-out pack revision. It does not certify every
 future commit with the same version string.
 
-Use the qualified 0.10.1 patch for managed updates. Its installer acceptance
-includes a repeated update using the installation receipt written by the previous
-update, in addition to the pack's runtime regression matrix.
+Use the qualified 0.11.0 release for managed updates and lightweight version
+discovery. Its `linkar updates --refresh --format json` command reports release
+and pack revision observations without cloning, installing, executing templates
+or rewriting Project pins. Interactive notices use cached observations and a
+bounded background refresh. Availability is not qualification or deployment
+permission. The 0.10.1 compatibility row retains acceptance for older installations
+and the corrected pipx receipt behavior.
+
+This compatibility expansion does not change `demultiplex` 0.4.1, the pinned
+upstream pipeline or processing parameters. The earlier real Illumina single-end
+comparison remains evidence for its exact recorded runtime and profile; it is not
+relabelled as a new scientific conversion under 0.11.0. The runtime matrix and
+machine-mode regressions establish compatibility for the new tool pair.
 
 Use Python 3.12 for the complete suite: the pinned Scanpy 1.12.1 dependency
 requires Python >=3.12. Use an isolated environment, temporary Linkar home and
