@@ -1,5 +1,5 @@
 compatibility:
-  linkar: ">=0.9,<0.11"
+  linkar: ">=0.9,<0.12"
   machine_protocol: linkar-machine/1
 
 templates:
